@@ -1,0 +1,106 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+import yfinance as yf
+import pandas as pd
+from datetime import datetime
+
+app = FastAPI()
+
+# For local dev. In production, set this to your website domain.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+def compute_panel_payload(symbol="SPY"):
+    df = yf.download(symbol, period="5d", interval="5m", progress=False, auto_adjust=False)
+    if df is None or df.empty:
+        return {"error": "No data returned"}
+
+    df = df.dropna()
+    if df.index.tz is None:
+        df.index = df.index.tz_localize("UTC")
+    df = df.tz_convert("America/New_York")
+    df["date"] = df.index.date
+
+    cur_date = df["date"].max()
+    ddf = df[df["date"] == cur_date].copy()
+
+    # Session windows (ET)
+    asia_start, asia_end = "19:00", "03:00"
+    lon_start, lon_end   = "03:00", "09:30"
+    ny_start, ny_end     = "09:30", "16:00"
+
+    def in_session(ts, start, end):
+        t = ts.time()
+        s = pd.to_datetime(start).time()
+        e = pd.to_datetime(end).time()
+        if e > s:
+            return (t >= s) and (t < e)
+        return (t >= s) or (t < e)
+
+    def session_return(sdf):
+        if sdf.empty:
+            return None
+        o = float(sdf["Open"].iloc[0])
+        c = float(sdf["Close"].iloc[-1])
+        return (c / o - 1.0) * 100.0
+
+    asia = ddf[ddf.index.map(lambda x: in_session(x, asia_start, asia_end))]
+    lon  = ddf[ddf.index.map(lambda x: in_session(x, lon_start, lon_end))]
+    ny   = ddf[ddf.index.map(lambda x: in_session(x, ny_start, ny_end))]
+
+    asia_ret = session_return(asia)
+    lon_ret  = session_return(lon)
+    ny_ret   = session_return(ny)
+
+    def label_from_ret(r):
+        if r is None:
+            return ("—", "blue", "—")
+        if abs(r) < 0.08:
+            return ("Neutral", "yellow", f"{r:+.2f}%")
+        return ("Up" if r > 0 else "Down", "green" if r > 0 else "red", f"{r:+.2f}%")
+
+    asia_label, asia_accent, asia_pct = label_from_ret(asia_ret)
+    eu_label, eu_accent, eu_pct = label_from_ret(lon_ret)
+
+    # Example US expectation derived from Europe (placeholder logic)
+    if lon_ret is None:
+        us_label, us_accent, us_pct = ("Waiting", "blue", "—")
+        handoff = "—"
+        next_text = "Next Europe: → Mixed • Next US: → Mixed"
+    else:
+        if lon_ret > 0.20:
+            us_label, us_accent = ("Fading Europe", "red")
+            handoff = "Fading"
+        elif lon_ret < -0.20:
+            us_label, us_accent = ("Reversing Down", "green")
+            handoff = "Reversal"
+        else:
+            us_label, us_accent = ("Mixed", "yellow")
+            handoff = "Mixed"
+        us_pct = f"{(ny_ret if ny_ret is not None else 0):+.2f}%"
+        next_text = "Next Europe: → Mixed • Next US: → Mixed"
+
+    now = datetime.now().strftime("%I:%M:%S %p")
+
+    return {
+        "subtitle": f"Live {symbol} session read • updated {now} ET",
+        "chips": [
+            {"name":"Asia", "status":"Open", "dot":"green"},
+            {"name":"Europe", "status":"Open", "dot":"blue"},
+            {"name":"US", "status":"Open", "dot":"blue"},
+        ],
+        "asia":   {"accent": asia_accent, "label": asia_label, "pct": asia_pct},
+        "europe": {"accent": eu_accent,   "label": eu_label,   "pct": eu_pct},
+        "us":     {"accent": us_accent,   "label": us_label,   "pct": us_pct},
+        "handoffBias": handoff,
+        "nextText": next_text
+    }
+
+@app.get("/api/amd")
+def amd(symbol: str = "SPY"):
+    return compute_panel_payload(symbol)

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Live AMD Panel</title>
+  <style>
+    :root{
+      --bg0:#050b16; --bg1:#07122a;
+      --text:#e8f1ff; --muted:#9fb3d9; --muted2:#7f95bf;
+      --chipBorder:rgba(255,255,255,.10);
+      --pillBorder:rgba(255,255,255,.10);
+      --green:#33d17a; --red:#ff4d5e; --yellow:#ffcc66; --blue:#6aa9ff;
+      --shadow: 0 12px 40px rgba(0,0,0,.35);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; min-height:100vh; display:grid; place-items:center;
+      background: radial-gradient(1200px 600px at 50% 0%, rgba(40,90,200,.25), transparent 60%),
+                  linear-gradient(180deg, var(--bg0), var(--bg1) 40%, var(--bg0));
+      color:var(--text);
+      font: 500 14px/1.25 system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      padding:24px;
+    }
+    .amd-panel{
+      width:min(1040px, 96vw);
+      background: linear-gradient(180deg, rgba(8,18,40,.92), rgba(6,12,26,.92));
+      border:1px solid rgba(255,255,255,.08);
+      border-radius: 20px;
+      box-shadow: var(--shadow);
+      padding: 18px 18px 14px;
+      position: relative;
+      overflow:hidden;
+    }
+    .amd-top{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+    .chip{
+      display:inline-flex;align-items:center;gap:8px;
+      padding:7px 12px;border-radius:999px;
+      background: rgba(10,21,51,.8);
+      border:1px solid var(--chipBorder);
+      box-shadow: 0 6px 18px rgba(0,0,0,.22);
+      font-weight:800;
+    }
+    .dot{width:9px;height:9px;border-radius:50%;display:inline-block;box-shadow: 0 0 0 3px rgba(255,255,255,.05);}
+    .dot.green{background:var(--green)} .dot.red{background:var(--red)}
+    .dot.yellow{background:var(--yellow)} .dot.blue{background:var(--blue)}
+    .amd-subtitle{text-align:center;color:var(--muted);margin:6px 0 12px;font-weight:700}
+    .amd-pills{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+    .pill{
+      flex:1 1 270px;max-width:360px;min-width:260px;
+      display:flex;align-items:center;justify-content:space-between;
+      padding:12px 14px;border-radius:999px;
+      background: rgba(9,24,54,.85);
+      border:1px solid var(--pillBorder);
+      box-shadow: 0 10px 26px rgba(0,0,0,.28);
+      position:relative;overflow:hidden;
+    }
+    .pill:before{
+      content:"";position:absolute;left:10px;top:50%;transform:translateY(-50%);
+      width:4px;height:18px;border-radius:999px;background: rgba(255,255,255,.15);
+    }
+    .pill[data-accent="yellow"]:before{background:var(--yellow)}
+    .pill[data-accent="green"]:before{background:var(--green)}
+    .pill[data-accent="red"]:before{background:var(--red)}
+    .pill[data-accent="blue"]:before{background:var(--blue)}
+    .pill-left{display:flex;align-items:center;gap:10px;padding-left:10px;min-width:0}
+    .pill-title{font-weight:900;font-size:15px;white-space:nowrap}
+    .pill-title .muted{opacity:.95}
+    .pill-title .arrow{opacity:.95;padding:0 6px}
+    .pill-value{color:var(--muted2);font-weight:900;white-space:nowrap;padding-left:12px}
+    .amd-bottom{display:flex;justify-content:center;align-items:center;gap:14px;flex-wrap:wrap;margin-top:10px}
+    .mini-pill{
+      display:inline-flex;align-items:center;gap:10px;padding:7px 12px;border-radius:999px;
+      background: rgba(9,24,54,.85);
+      border:1px solid rgba(255,255,255,.09);
+      box-shadow: 0 10px 24px rgba(0,0,0,.22);
+      font-weight:900;
+    }
+    .bias-dots{display:inline-flex;align-items:center;gap:6px}
+    .bias-dots .ring{width:10px;height:10px;border-radius:50%;border:2px solid rgba(232,241,255,.75);box-shadow: 0 0 0 2px rgba(255,255,255,.05);opacity:.9}
+    .bottom-text{color:var(--muted);font-weight:900;text-align:center}
+    @media (max-width:520px){.pill{min-width:100%}.pill-title{font-size:14px}}
+  </style>
+</head>
+<body>
+
+  <div class="amd-panel">
+    <div class="amd-top" id="amdChips"></div>
+    <div class="amd-subtitle" id="amdSubtitle">Loading…</div>
+
+    <div class="amd-pills">
+      <div class="pill" data-accent="yellow" id="pillAsia">
+        <div class="pill-left">
+          <div class="pill-title"><span class="muted">Asia:</span> Tone <span class="arrow">→</span> <span id="asiaLabel">—</span></div>
+        </div>
+        <div class="pill-value" id="asiaPct">—</div>
+      </div>
+
+      <div class="pill" data-accent="blue" id="pillEurope">
+        <div class="pill-left">
+          <div class="pill-title"><span class="muted">Europe:</span> Positioning <span class="arrow">↑</span> <span id="euLabel">—</span></div>
+        </div>
+        <div class="pill-value" id="euPct">—</div>
+      </div>
+
+      <div class="pill" data-accent="blue" id="pillUS">
+        <div class="pill-left">
+          <div class="pill-title"><span class="muted">US:</span> Expectation <span class="arrow">↓</span> <span id="usLabel">—</span></div>
+        </div>
+        <div class="pill-value" id="usPct">—</div>
+      </div>
+    </div>
+
+    <div class="amd-bottom">
+      <div class="mini-pill">
+        <span>Handoff Bias:</span>
+        <span id="handoffBias">—</span>
+        <span class="bias-dots" aria-hidden="true"><span class="ring"></span><span class="ring"></span></span>
+      </div>
+      <div class="bottom-text" id="nextText">—</div>
+    </div>
+  </div>
+
+  <script>
+    function setAMDPanel(data){
+      // Subtitle
+      document.getElementById("amdSubtitle").textContent = data.subtitle || "";
+
+      // Chips
+      const wrap = document.getElementById("amdChips");
+      wrap.innerHTML = "";
+      (data.chips || []).forEach(ch => {
+        const el = document.createElement("span");
+        el.className = "chip";
+        el.innerHTML = `<span class="dot ${ch.dot || "blue"}"></span><span>${ch.name}</span><span style="opacity:.85;font-weight:900">${ch.status}</span>`;
+        wrap.appendChild(el);
+      });
+
+      // Pills
+      const setPill = (pillId, accent, labelId, pctId, label, pct) => {
+        const pill = document.getElementById(pillId);
+        pill.setAttribute("data-accent", accent || "blue");
+        document.getElementById(labelId).textContent = label || "—";
+        document.getElementById(pctId).textContent = pct || "—";
+      };
+
+      setPill("pillAsia",   data.asia?.accent,   "asiaLabel", "asiaPct", data.asia?.label,   data.asia?.pct);
+      setPill("pillEurope", data.europe?.accent, "euLabel",   "euPct",   data.europe?.label, data.europe?.pct);
+      setPill("pillUS",     data.us?.accent,     "usLabel",   "usPct",   data.us?.label,     data.us?.pct);
+
+      // Bottom row
+      document.getElementById("handoffBias").textContent = data.handoffBias || "—";
+      document.getElementById("nextText").textContent = data.nextText || "";
+    }
+
+    async function refreshAMD(){
+      try{
+        const res = await fetch("http://localhost:8000/api/amd?symbol=SPY", { cache: "no-store" });
+        const data = await res.json();
+        if (data && !data.error) setAMDPanel(data);
+        else console.warn("API error:", data);
+      }catch(e){
+        console.warn("Fetch failed:", e);
+      }
+    }
+
+    refreshAMD();                 // initial load
+    setInterval(refreshAMD, 30000); // update every 30 seconds
+  </script>
+</body>
+</html>
